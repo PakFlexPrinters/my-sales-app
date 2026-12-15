@@ -354,17 +354,23 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
  .inv-payment .tot div{padding:0}
  .inv-actions{margin-top:4px!important;padding-top:6px;padding-bottom:calc(6px + env(safe-area-inset-bottom,0px))}
 }
-.kuku-chat{display:grid;gap:14px;max-width:920px;margin:0 auto}
+.app:has(#main .kuku-chat){height:var(--kuku-viewport-height,100dvh);min-height:0;overflow:hidden}
+.main-col:has(#main .kuku-chat){height:100%;min-height:0;overflow:hidden}
+.main-col:has(#main .kuku-chat) #main{display:flex;flex:1;flex-direction:column;min-height:0;overflow:hidden;padding:18px 24px 16px}
+.main-col:has(#main .kuku-chat) #main>.pagehead{flex:none}
+.kuku-chat{display:grid;grid-template-rows:auto minmax(0,1fr) auto auto auto;gap:12px;width:min(100%,920px);margin:0 auto;flex:1;min-height:0}
 .kuku-status{padding:12px 16px;border-radius:14px;background:var(--wn-bg);color:var(--tx);font-size:13px}
-.kuku-messages{display:grid;gap:12px;min-height:180px;max-height:min(52vh,620px);overflow:auto;padding:16px;border:1px solid var(--bd);border-radius:18px;background:var(--surface)}
+.kuku-messages{display:grid;align-content:start;gap:12px;min-height:0;overflow-y:auto;overscroll-behavior-y:contain;padding:16px;border:1px solid var(--bd);border-radius:18px;background:var(--surface)}
 .kuku-message{max-width:min(86%,720px);padding:12px 14px;border:1px solid var(--bd);border-radius:14px;background:var(--glass);white-space:pre-wrap;overflow-wrap:anywhere}
 .kuku-message.user{justify-self:end;background:var(--primary-soft)}
 .kuku-message b{display:block;margin-bottom:4px;font-size:12px;color:var(--mu)}
 .kuku-composer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
-.kuku-composer textarea{width:100%;min-height:52px;max-height:150px;resize:vertical;padding:12px 14px}
+.kuku-composer textarea{width:100%;min-height:52px;max-height:20dvh;resize:vertical;padding:12px 14px}
 .kuku-suggestions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .kuku-suggestions .btn{white-space:nowrap;text-align:left}
-@media(max-width:600px){.kuku-message{max-width:96%}.kuku-messages{max-height:48vh;padding:12px}.kuku-suggestions{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 2px 8px}.kuku-suggestions .btn{flex:0 0 auto}.kuku-composer{grid-template-columns:minmax(0,1fr)}.kuku-composer .btn{justify-self:end}}
+@media(max-width:1023px){.app:has(#main .kuku-chat) .mbar{display:none}.main-col:has(#main .kuku-chat) #main{padding:14px 14px max(10px,env(safe-area-inset-bottom,0px))}}
+@media(max-width:600px){.kuku-message{max-width:96%}.kuku-messages{padding:12px}.kuku-suggestions{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 2px 8px;scrollbar-width:thin}.kuku-suggestions .btn{flex:0 0 auto}.kuku-composer{grid-template-columns:minmax(0,1fr) auto;gap:8px}.kuku-composer textarea{min-width:0}.kuku-composer .btn{justify-self:stretch}.kuku-chat>p{margin:0;font-size:11px;line-height:1.3}}
+@media(max-height:520px){.main-col:has(#main .kuku-chat) #main{padding-top:8px}.main-col:has(#main .kuku-chat) #main>.pagehead{margin-bottom:10px}.kuku-chat{gap:8px}.kuku-status{padding:8px 12px}.kuku-chat>p{display:none}}
 </style></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell" class="app">
@@ -731,9 +737,13 @@ function render(){try{render0()}catch(e){fail(e)}}
 function render0(){if(modalOpen())return;
  {const nm=str(S.biz&&S.biz.name)||'Office Billing';dq('#bn').textContent=nm;dq('#bn2').textContent=nm}
  dq('#nav').innerHTML=NAVS.map(([k,l,ico])=>`<button class="nv ${(view===k||(view==='customer'&&k==='customers'))?'on" aria-current="page':''}" data-act="nav" data-v="${k}">${NI[ico]}<span>${l}</span></button>`).join('');
- let html;try{html=(VIEWS[view]||VIEWS.dashboard)()}catch(e){fail(e);html=errCard(e)}dq('#main').innerHTML=html;
+ let html;try{html=(VIEWS[view]||VIEWS.dashboard)()}catch(e){fail(e);html=errCard(e)}dq('#main').innerHTML=html;syncKuKuViewport();if(view==='kuku'){kuFollowLatest=true;requestAnimationFrame(kuScrollToLatest)}
  decorate($('#main'));const mn=$('#main');if(rv!==view){rv=view;mn.classList.remove('fx');requestAnimationFrame(()=>mn.classList.add('fx'))}
 }
+function kuScrollToLatest(){const box=$('#kuku-messages');if(box)box.scrollTop=box.scrollHeight}
+document.addEventListener('scroll',e=>{const box=e.target;if(box&&box.id==='kuku-messages')kuFollowLatest=box.scrollHeight-box.clientHeight-box.scrollTop<24},true);
+function syncKuKuViewport(){const shell=$('#shell');if(!shell)return;if(view!=='kuku'){shell.style.removeProperty('--kuku-viewport-height');return}const vv=window.visualViewport;shell.style.setProperty('--kuku-viewport-height',((vv&&vv.height)||window.innerHeight)+'px');if(kuFollowLatest)requestAnimationFrame(kuScrollToLatest)}
+window.addEventListener('resize',syncKuKuViewport);if(window.visualViewport)window.visualViewport.addEventListener('resize',syncKuKuViewport);
 function emptyState(ico,title,msg,action){return `<div class="empty"><div class="eico">${NI[ico]||''}</div><b>${title}</b><span class="mu">${msg}</span>${action||''}</div>`}
 function decorate0(root){for(const t of root.querySelectorAll('table')){if(t.closest('#print')||t.classList.contains('rt'))continue;const hr=t.querySelector('tr');if(!hr||!hr.querySelector('th'))continue;
  const heads=[...hr.children].map(h=>h.textContent.trim());t.classList.add('rt');
@@ -1087,7 +1097,7 @@ const KU_SUGGESTIONS=[
  {label:'Payments received this month',question:'How much did I receive in payments this month?'},
  {label:'Best-selling items',question:'Which items sold most?'}
 ];
-let kuMessages=[];
+let kuMessages=[],kuFollowLatest=true;
 function vKuKu(){const context=kuContext(),status=context.available?kuSourceNote(context)+' Access follows the signed-in session and existing Row Level Security; KuKu has no separate admin access or remote AI.':context.reason;
  return`<div class="pagehead"><div><h1>KuKu</h1><p class="sub">A read-only assistant for questions about the records available to this account.</p></div></div>
  <div class="kuku-chat"><div class="kuku-status" role="status">${esc(status)}</div><div id="kuku-messages" class="kuku-messages" role="log" aria-live="polite" aria-label="KuKu conversation">${kuMessages.length?kuMessages.map(m=>`<div class="kuku-message ${m.role==='user'?'user':'assistant'}"><b>${m.role==='user'?'You':'KuKu'}</b>${esc(m.text)}</div>`).join(''):'<div class="kuku-message assistant"><b>KuKu</b>Ask a supported question below. For dates, “last week” means the previous 7 complete Pakistan calendar days. Results include their period and calculation assumptions.</div>'}</div>
@@ -1095,7 +1105,7 @@ function vKuKu(){const context=kuContext(),status=context.available?kuSourceNote
  <div class="kuku-composer"><textarea id="kuku-input" maxlength="300" rows="2" aria-label="Ask KuKu about your records" placeholder="Ask KuKu about your records…"></textarea><button class="btn" type="button" data-act="kuku-ask">Ask KuKu</button></div><p class="mu sm">KuKu uses deterministic local parsing and existing app calculations. It cannot change records or sync data. If a field is missing or a question is ambiguous, KuKu explains what it cannot determine instead of guessing.</p></div>`}
 function submitKuKu(question){const input=$('#kuku-input'),q=str(question==null?input&&input.value:question).trim();if(!q)return;if(q.length>300){kuMessages.push({role:'assistant',text:'Please keep the question to 300 characters or fewer.'})}
  else{kuMessages.push({role:'user',text:q},{role:'assistant',text:answerKuKu(q,kuContext())})}
- kuMessages=kuMessages.slice(-30);render();requestAnimationFrame(()=>{const box=$('#kuku-messages');if(box)box.scrollTop=box.scrollHeight;$('#kuku-input')?.focus()})}
+ kuFollowLatest=true;render();requestAnimationFrame(()=>{syncKuKuViewport();const nextInput=$('#kuku-input');if(nextInput)nextInput.focus({preventScroll:true});kuScrollToLatest()})}
 function dl(name,data){try{if(!CAPS.blob||!CAPS.objectURL){note('This browser cannot create downloadable files, so PDFs are unavailable here.');return}const b=new Blob([data],{type:'application/pdf'});if(window.claude)return saveBlob(b,name);let u=null,w=null;try{u=URL.createObjectURL(b);w=window.open(u,'_blank')}catch(e){}
  if(!w){Promise.resolve(saveBlob(b,name)).then(ok=>{if(ok)note('PDF saved to your Downloads folder')})}else note('PDF opened. Use its Save or Print button.');if(u)setTimeout(()=>{try{URL.revokeObjectURL(u)}catch(e){}},300000)}catch(e){fail(e,'Could not create the PDF in this browser.')}}
 const HW=[278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,...Array(10).fill(556),278,278,584,584,584,556,1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,556,556,333,500,278,556,500,722,500,500,500,334,260,334,584];
