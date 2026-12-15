@@ -590,7 +590,12 @@ function runFinanceTests(){const res=[],T=(n,f)=>{let ok=false,info='';try{const
  T('KuKu sales use invoices and entries, exclude estimates and future dates',()=>withS({invoices:[kuInv('m1','2026-03-01',100),{...kuInv('e1','2026-03-02',500),type:'estimate'},kuInv('f1','2026-03-16',900)],entries:[{id:'e2',cust:'c1',date:'2026-03-15',amount:30,item:'Cutting'}]},()=>{const a=answerKuKu('What were my sales this month?',kuCtx);return a.includes(money(130))&&a.includes('Sales this month to date')&&!a.includes(money(500))}));
  T('KuKu customer counts accept equivalent natural-language forms',()=>withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>['How many customers are added?','How many customers do I have?','customer count'].every(q=>answerKuKu(q,kuCtx).includes(': 2.'))));
  T('KuKu count intent normalizes wording, punctuation, and case',()=>withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>['how many customers?','How many customers are added?','customer count','count customers','number of customers','  HOW MANY customers?!  '].every(q=>answerKuKu(q,kuCtx)==='Customers: 2.')));
+ T('KuKu customer count recognizes bare noun and common typo on first attempt',()=>withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>['Customers?','How many custoomers?','How many Customers are added?'].every(q=>answerKuKu(q,kuCtx)==='Customers: 2.')));
  T('KuKu counts supported record types from their current app collections',()=>withS({customers:C,invoices:[kuInv('i1','2026-03-01',10),{...kuInv('e1','2026-03-02',20),type:'estimate'}],payments:[{id:'p1',cust:'c1',date:'2026-03-03',amt:5,dir:'in'}],items:[{id:'it1',name:'Banner'},{id:'it2',name:'Poster'}],entries:[{id:'en1',cust:'c1',date:'2026-03-04',amount:3,item:'Cutting'}]},()=>answerKuKu('number of invoices',kuCtx)==='Invoices: 1.'&&answerKuKu('payment count',kuCtx)==='Payments: 1.'&&answerKuKu('How many catalog items?',kuCtx)==='Items: 2.'&&answerKuKu('count ledger entries',kuCtx)==='Entries: 1.'));
+ T('KuKu distinguishes empty, loaded, and unavailable customer data',()=>{const old={cur,dataUserId,dataReady,loadErr,dataFromCache,dataQueueTainted,netMode,Q};try{cur={id:'ku-test-user',email:'test'};dataUserId=cur.id;Q=[];dataFromCache=false;dataQueueTainted=false;netMode='online';dataReady=false;loadErr='';
+  const loading=withS({customers:[]},()=>answerKuKu('Customers?',kuContext()));loadErr='network failure';const failed=withS({customers:[]},()=>answerKuKu('Customers?',kuContext()));loadErr='';dataReady=true;
+  const empty=withS({customers:[]},()=>answerKuKu('Customers?',kuContext())),loaded=withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>answerKuKu('Customers?',kuContext()));
+  return loading.includes('still loading')&&failed.includes('failed to load')&&empty==='Customers: 0.'&&loaded==='Customers: 2.'}finally{cur=old.cur;dataUserId=old.dataUserId;dataReady=old.dataReady;loadErr=old.loadErr;dataFromCache=old.dataFromCache;dataQueueTainted=old.dataQueueTainted;netMode=old.netMode;Q=old.Q}});
  T('KuKu explains missing creation dates instead of inventing a monthly customer count',()=>withS({customers:C},()=>answerKuKu('How many customers were added this month?',kuCtx).includes('no creation date')));
  T('KuKu outstanding total reuses customer ledgers and includes walk-in invoices',()=>withS({customers:C,invoices:[kuInv('m1','2026-03-01',100,25),{...kuInv('w1','2026-03-02',50),cust:''}]},()=>answerKuKu('How much is still unpaid?',kuCtx).includes(money(125))));
  T('KuKu identifies the customer with the largest current ledger balance',()=>withS({customers:[...C,{id:'c2',name:'Second customer'}],invoices:[kuInv('m1','2026-03-01',80),{...kuInv('m2','2026-03-02',100),cust:'c2'}]},()=>answerKuKu('Who owes me the most?',kuCtx).includes('Second customer owes the most: '+money(100))));
@@ -618,13 +623,13 @@ const qkey=o=>o.col+'/'+(o.row?o.row.id:o.id);
 const saveQ=()=>{try{store.set('ob-queue',JSON.stringify(Q))}catch(e){}};
 function loadQ(){const q=jparse(store.get('ob-queue'),[]);Q=(Array.isArray(q)?q:[]).filter(o=>o&&typeof o==='object'&&o.col&&((o.k==='u'&&o.row&&o.row.id)||(o.k==='d'&&o.id)))}
 function enqueue(op){op={...op,owner:cur&&cur.id||''};Q=Q.filter(x=>qkey(x)!==qkey(op));Q.push(op);saveQ()}
-let cacheUserId='',cacheUserEmail='',cacheTimestamp=0,dataUserId='',dataFromCache=false,dataQueueTainted=false;
+let cacheUserId='',cacheUserEmail='',cacheTimestamp=0,dataUserId='',dataFromCache=false,dataQueueTainted=false,dataReady=false;
 function saveCache(now){clearTimeout(cacheT);const run=()=>{if(!cur)return;try{const uid=cur.local?cacheUserId:cur.id,email=cur.local?cacheUserEmail:cur.email,t=Date.now(),c={v:1,t,uid:uid||'',email:email||'',tainted:dataQueueTainted,S:{customers:S.customers,items:S.items,invoices:S.invoices,entries:S.entries,payments:S.payments,biz:S.biz}};store.set('ob-cache',JSON.stringify(c));cacheUserId=uid||'';cacheUserEmail=email||'';cacheTimestamp=t}catch(e){}};if(now)run();else cacheT=setTimeout(run,250)}
 function applyData(raw,biz){raw=raw&&typeof raw==='object'?raw:{};const next={};for(const k of KEYS)next[k]=(Array.isArray(raw[k])?raw[k]:[]).map(o=>normRec(k,o)).filter(Boolean);
  for(const op of Q){if(op.col==='settings'){if(op.k==='u'){const{id,...b}=op.row;Object.assign(S.biz,normBiz(b))}continue}
   if(!next[op.col])continue;if(op.k==='u'){const r=normRec(op.col,op.row);if(r){const i=next[op.col].findIndex(x=>x.id===r.id);i<0?next[op.col].push(r):next[op.col][i]=r}}else next[op.col]=next[op.col].filter(x=>x.id!==op.id)}
  Object.assign(S,next);if(biz&&typeof biz==='object')Object.assign(S.biz,normBiz(biz));LC={}}
-function loadCache(){const c=jparse(store.get('ob-cache'),null);if(!c||!c.S||typeof c.S!=='object')return false;cacheUserId=typeof c.uid==='string'?c.uid:'';cacheUserEmail=typeof c.email==='string'?c.email:'';cacheTimestamp=Number.isFinite(+c.t)?+c.t:0;dataUserId=cacheUserId;dataFromCache=true;dataQueueTainted=!!c.tainted||Q.some(op=>op.owner!==cacheUserId);applyData(c.S,c.S.biz);return true}
+function loadCache(){const c=jparse(store.get('ob-cache'),null);if(!c||!c.S||typeof c.S!=='object')return false;cacheUserId=typeof c.uid==='string'?c.uid:'';cacheUserEmail=typeof c.email==='string'?c.email:'';cacheTimestamp=Number.isFinite(+c.t)?+c.t:0;dataUserId=cacheUserId;dataFromCache=true;dataQueueTainted=!!c.tainted||Q.some(op=>op.owner!==cacheUserId);applyData(c.S,c.S.biz);dataReady=Array.isArray(c.S.customers);return true}
 function setMode(m,why){netMode=m;const b=$('#net');if(!b)return;if(m==='online'){b.hidden=true;b.innerHTML='';return}
  b.hidden=false;b.innerHTML=`<span><b>Offline.</b> ${esc(why||'Working from the copy saved on this device.')} Your changes are kept here${Q.length?' ('+Q.length+' waiting to sync)':''} and sync automatically when you are back online.</span> <button class="btn s g" data-act="syncnow">Try again</button>`}
 async function tryNet(fn){if(!sb||!cur||cur.local)return{error:{message:'Cannot reach the server'}};if(typeof navigator!=='undefined'&&navigator.onLine===false)return{error:{message:'You are offline'}};
@@ -653,7 +658,7 @@ async function loadAll(){loadErr='';netFail=false;if(!sb){loadErr='The data serv
    for(const x of rows){if(!x||typeof x!=='object')continue;if(x.collection==='settings'){if(x.id==='biz'&&x.data&&typeof x.data==='object'){const{id,...b}=x.data;biz=b}}else if(raw[x.collection]&&x.data&&typeof x.data==='object')raw[x.collection].push({...x.data,id:dstr(x.data.id)||dstr(x.id)})}
    if(rows.length<1000)break}}
  catch(e){loadErr=str(e&&e.message)||'Unexpected error while loading.';netFail=isNet(e);return false}
- applyData(raw,biz);dataUserId=cur&&cur.id||'';dataFromCache=false;dataQueueTainted=Q.some(op=>op.owner!==dataUserId);cacheUserId=dataUserId;cacheUserEmail=cur&&cur.email||'';saveCache();return true}
+ applyData(raw,biz);dataUserId=cur&&cur.id||'';dataFromCache=false;dataQueueTainted=Q.some(op=>op.owner!==dataUserId);cacheUserId=dataUserId;cacheUserEmail=cur&&cur.email||'';dataReady=true;saveCache();return true}
 function subscribe(){try{if(!sb||typeof sb.channel!=='function')return;if(ch)sb.removeChannel(ch);
  ch=sb.channel('records-sync').on('postgres_changes',{event:'*',schema:'public',table:'records'},p=>{try{
   const r=(p&&p.new&&p.new.collection)?p.new:(p&&p.old);if(!r||!r.collection)return;const col=r.collection;
@@ -661,7 +666,7 @@ function subscribe(){try{if(!sb||typeof sb.channel!=='function')return;if(ch)sb.
   else if(col==='settings'){if(r.id==='biz'&&r.data&&typeof r.data==='object'){const{id,...b}=r.data;Object.assign(S.biz,normBiz(b))}}
   else if(Array.isArray(S[col])&&r.data){const n=normRec(col,r.data,r.id);if(n)upsertLocal(col,n)}
   LC={};saveCache();rerender()}catch(e){fail(e)}}).subscribe()}catch(e){fail(e,'Live updates are unavailable. Changes from other computers appear after you reload.')}}
-function stopSync(){try{if(ch&&sb)sb.removeChannel(ch)}catch(e){}ch=null;for(const k of KEYS)S[k]=[];LC={};dataUserId='';dataFromCache=false;dataQueueTainted=false;dq('#who').innerHTML='';setMode('online')}
+function stopSync(){try{if(ch&&sb)sb.removeChannel(ch)}catch(e){}ch=null;for(const k of KEYS)S[k]=[];LC={};dataUserId='';dataFromCache=false;dataQueueTainted=false;dataReady=false;dq('#who').innerHTML='';setMode('online')}
 async function migrateLocal(){const d=jparse(store.get('ob'),null);if(!d||typeof d!=='object'||store.get('ob-migrated')||KEYS.some(k=>S[k].length))return;
  const v=validateBackup({app:'office-billing',data:d});if(!v.ok||!v.total)return;
  let go=false;try{go=confirm('Found '+v.total+' records saved in this browser from the old version'+(v.rejected.length?' ('+v.rejected.length+' invalid ones will be skipped)':'')+'. Upload them to your secure Supabase database now?')}catch(e){}if(!go)return;
@@ -840,9 +845,10 @@ function vRep(){const l=INV().filter(i=>i.date>=rp.from&&i.date<=rp.to);let tot=
  +T('Receivables ageing (all unpaid invoices)',['0-30 days','31-60','61-90','90+'],`<tr>${R(age.map(money))}</tr>`)}
 function kuOwnershipMatches(userId,loadedUserId,queue){return !!userId&&!!loadedUserId&&userId===loadedUserId&&queue.every(op=>op.owner===userId)}
 function kuCanUseData(userId,loadedUserId,queue,tainted){return !tainted&&kuOwnershipMatches(userId,loadedUserId,queue)}
-function kuContext(){const userId=cur&&cur.id||'',available=kuCanUseData(userId,dataUserId,Q,dataQueueTainted),offline=!!(cur&&cur.local)||dataFromCache||netMode!=='online';
+function kuContext(){const userId=cur&&cur.id||'',ready=dataReady&&Array.isArray(S.customers),available=ready&&kuCanUseData(userId,dataUserId,Q,dataQueueTainted),offline=!!(cur&&cur.local)||dataFromCache||netMode!=='online';
  let reason='KuKu can’t verify which account owns the data currently loaded. Sign in and load this account’s data before asking.';
  if(dataQueueTainted)reason='KuKu found local changes whose account ownership could not be verified. Reload the signed-in account’s data before asking.';
+ else if(userId&&!ready)reason=loadErr?'Account data failed to load, so KuKu cannot count customers. Try again.':dataFromCache||cur&&cur.local?'The saved copy is missing customer data, so KuKu cannot count it.':'Account data is still loading, so KuKu cannot answer yet.';
  else if(userId&&dataUserId===userId&&Q.some(op=>op.owner!==userId))reason='KuKu can’t verify the account for pending local changes, so it is withholding answers. Sync or resolve those changes by signing in to their account.';
  return{available,reason,asOf:today(),source:offline?'offline':'live',savedAt:cacheTimestamp,pending:Q.length}}
 function kuSourceNote(context){return context.source==='offline'?'Offline: using this device’s saved copy; it may be stale or incomplete.':'Using the signed-in account’s loaded data.'}
@@ -867,7 +873,7 @@ function kuItemSales(period,question){const inside=d=>!period||(validDate(d)&&d>
  for(const i of INV().filter(i=>inside(i.date)&&(!customer.customer||i.cust===customer.customer.id)))for(const line of i.lines){const name=str(line.desc).trim();if(!name)continue;const row=items[name]||(items[name]={name,qty:0,value:0});row.qty+=num(line.qty);row.value+=lineAmt(line)}
  for(const e of S.entries.filter(e=>inside(e.date)&&(!customer.customer||e.cust===customer.customer.id))){const name=str(e.item).trim();if(!name)continue;const row=items[name]||(items[name]={name,qty:0,value:0});row.qty+=num(e.qty);row.value+=num(e.amount)}
  return{rows:Object.values(items),customer:customer.customer}}
-function kuNormalizeQuestion(question){return str(question).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ')}
+function kuNormalizeQuestion(question){return str(question).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ').replace(/\bcustoomer(s?)\b/g,'customer$1')}
 function kuCountEntity(question){const q=kuNormalizeQuestion(question),prefix=/^(?:how many|(?:total )?number of|count(?: of)?)\s+(.+)$/.exec(q),suffix=/\b((?:customers?|clients?|invoices?|bills?|payments?|receipts?|collections?|(?:catalog(?:ue)? )?(?:items?|products?|services?)|(?:ledger )?entries?|orders?))\s+count\b/.exec(q);
  const target=prefix?prefix[1]:suffix?suffix[1]:'',types=[
   ['customers',/^(?:customers?|clients?)\b/],
@@ -876,6 +882,7 @@ function kuCountEntity(question){const q=kuNormalizeQuestion(question),prefix=/^
   ['items',/^(?:(?:catalog(?:ue)? )?(?:items?|products?|services?))\b/],
   ['entries',/^(?:(?:ledger )?entries?|orders?|ledger)\b/]
  ];
+ if(!target&&/^(?:customers?|clients?)$/.test(q))return'customers';
  if(!target)return'';
  const match=types.find(([,pattern])=>pattern.test(target));return match?match[0]:''}
 function kuEntity(question){let q=question.toLowerCase();const mentioned=kuCustomerMatch(question);
@@ -915,7 +922,7 @@ function kuRecords(entity,period,question){const inRange=d=>!period||(validDate(
  if(entity==='payments'&&/\b(?:gave|outgoing|paid out|sent to)\b/.test(question.toLowerCase()))rows=rows.filter(r=>r.direction==='out');
  else if(entity==='payments'&&/\b(?:received|receive|got|incoming|collected|pay|pays|paid)\b/.test(question.toLowerCase()))rows=rows.filter(r=>r.direction==='in');
  return{rows,customer:customer.customer}}
-function kuCountQuestion(question){return/\b(?:how many|count|number of|total number of|count of)\b|\b(?:customer|client|invoice|bill|payment|receipt|collection|catalogue?|item|product|service|entry|ledger|order) count\b/.test(kuNormalizeQuestion(question))}
+function kuCountQuestion(question){const q=kuNormalizeQuestion(question);return/\b(?:how many|count|number of|total number of|count of)\b|\b(?:customer|client|invoice|bill|payment|receipt|collection|catalogue?|item|product|service|entry|ledger|order) count\b/.test(q)||/^(?:customers?|clients?)$/.test(q)}
 function kuMetric(question){const q=question.toLowerCase();
  if(/\b(?:average|avg|mean)\b/.test(q))return'average';
  if(/\b(?:maximum|max|highest|largest|most|top)\b/.test(q))return'max';
