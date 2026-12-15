@@ -362,9 +362,9 @@ input:focus-visible,select:focus-visible,textarea:focus-visible{outline:1px soli
 .kuku-message b{display:block;margin-bottom:4px;font-size:12px;color:var(--mu)}
 .kuku-composer{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:end}
 .kuku-composer textarea{width:100%;min-height:52px;max-height:150px;resize:vertical;padding:12px 14px}
-.kuku-suggestions{display:flex;gap:8px;flex-wrap:wrap}
-.kuku-suggestions .btn{white-space:normal;text-align:left}
-@media(max-width:600px){.kuku-message{max-width:96%}.kuku-messages{max-height:48vh;padding:12px}.kuku-composer{grid-template-columns:minmax(0,1fr)}.kuku-composer .btn{justify-self:end}}
+.kuku-suggestions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.kuku-suggestions .btn{white-space:nowrap;text-align:left}
+@media(max-width:600px){.kuku-message{max-width:96%}.kuku-messages{max-height:48vh;padding:12px}.kuku-suggestions{flex-wrap:nowrap;overflow-x:auto;overscroll-behavior-x:contain;padding:2px 2px 8px}.kuku-suggestions .btn{flex:0 0 auto}.kuku-composer{grid-template-columns:minmax(0,1fr)}.kuku-composer .btn{justify-self:end}}
 </style></head><body>
 <a class="skip" href="#main">Skip to content</a>
 <div id="shell" class="app">
@@ -590,8 +590,10 @@ function runFinanceTests(){const res=[],T=(n,f)=>{let ok=false,info='';try{const
  T('KuKu sales use invoices and entries, exclude estimates and future dates',()=>withS({invoices:[kuInv('m1','2026-03-01',100),{...kuInv('e1','2026-03-02',500),type:'estimate'},kuInv('f1','2026-03-16',900)],entries:[{id:'e2',cust:'c1',date:'2026-03-15',amount:30,item:'Cutting'}]},()=>{const a=answerKuKu('What were my sales this month?',kuCtx);return a.includes(money(130))&&a.includes('Sales this month to date')&&!a.includes(money(500))}));
  T('KuKu customer counts accept equivalent natural-language forms',()=>withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>['How many customers are added?','How many customers do I have?','customer count'].every(q=>answerKuKu(q,kuCtx).includes(': 2.'))));
  T('KuKu count intent normalizes wording, punctuation, and case',()=>withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>['how many customers?','How many customers are added?','customer count','count customers','number of customers','  HOW MANY customers?!  '].every(q=>answerKuKu(q,kuCtx)==='Customers: 2.')));
- T('KuKu customer count recognizes bare noun and common typo on first attempt',()=>withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>['Customers?','How many custoomers?','How many Customers are added?'].every(q=>answerKuKu(q,kuCtx)==='Customers: 2.')));
+ T('KuKu customer count recognizes bare noun and common typos on first attempt',()=>withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>['Customers?','How many custoomers?','How many custmers?','How many Customers are added?'].every(q=>answerKuKu(q,kuCtx)==='Customers: 2.')));
  T('KuKu counts supported record types from their current app collections',()=>withS({customers:C,invoices:[kuInv('i1','2026-03-01',10),{...kuInv('e1','2026-03-02',20),type:'estimate'}],payments:[{id:'p1',cust:'c1',date:'2026-03-03',amt:5,dir:'in'}],items:[{id:'it1',name:'Banner'},{id:'it2',name:'Poster'}],entries:[{id:'en1',cust:'c1',date:'2026-03-04',amount:3,item:'Cutting'}]},()=>answerKuKu('number of invoices',kuCtx)==='Invoices: 1.'&&answerKuKu('payment count',kuCtx)==='Payments: 1.'&&answerKuKu('How many catalog items?',kuCtx)==='Items: 2.'&&answerKuKu('count ledger entries',kuCtx)==='Entries: 1.'));
+ T('KuKu suggestion chips use the shared first-turn query flow',()=>withS({customers:C,invoices:[kuInv('m1','2026-03-15',100,0,'Banner',2),kuInv('p1','2026-02-28',50,0,'Poster',1)],payments:[{id:'p1',cust:'c1',date:'2026-03-15',amt:20,dir:'in'}]},()=>{const html=vKuKu(),answers=KU_SUGGESTIONS.map(s=>answerKuKu(s.question,kuCtx));return KU_SUGGESTIONS.length===9&&KU_SUGGESTIONS.every(s=>html.includes(`data-act="kuku-example" data-q="${esc(s.question)}">${esc(s.label)}</button>`))&&answers.every(a=>a&&!a.includes('couldn’t map that question'))&&answers[0]==='Customers: 1.'&&answers[1].includes(money(100))&&answers[2].includes(money(100))&&answers[3].includes(money(50))&&answers[4].includes(money(130))&&answers[5].includes('Test customer')&&answers[6].includes('m1')&&answers[7].includes(money(20))&&answers[8].includes('ranked by quantity')&&answers[8].indexOf('Banner')<answers[8].indexOf('Poster')}));
+ T('KuKu suggestion-chip click submits its prompt through chat handling',()=>{const original=submitKuKu;let received='';const button=document.createElement('button');try{submitKuKu=q=>{received=q};button.dataset.act='kuku-example';button.dataset.q=KU_SUGGESTIONS[0].question;document.body.appendChild(button);button.dispatchEvent(new MouseEvent('click',{bubbles:true}));return received===KU_SUGGESTIONS[0].question}finally{button.remove();submitKuKu=original}});
  T('KuKu distinguishes empty, loaded, and unavailable customer data',()=>{const old={cur,dataUserId,dataReady,loadErr,dataFromCache,dataQueueTainted,netMode,Q};try{cur={id:'ku-test-user',email:'test'};dataUserId=cur.id;Q=[];dataFromCache=false;dataQueueTainted=false;netMode='online';dataReady=false;loadErr='';
   const loading=withS({customers:[]},()=>answerKuKu('Customers?',kuContext()));loadErr='network failure';const failed=withS({customers:[]},()=>answerKuKu('Customers?',kuContext()));loadErr='';dataReady=true;
   const empty=withS({customers:[]},()=>answerKuKu('Customers?',kuContext())),loaded=withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>answerKuKu('Customers?',kuContext()));
@@ -873,7 +875,8 @@ function kuItemSales(period,question){const inside=d=>!period||(validDate(d)&&d>
  for(const i of INV().filter(i=>inside(i.date)&&(!customer.customer||i.cust===customer.customer.id)))for(const line of i.lines){const name=str(line.desc).trim();if(!name)continue;const row=items[name]||(items[name]={name,qty:0,value:0});row.qty+=num(line.qty);row.value+=lineAmt(line)}
  for(const e of S.entries.filter(e=>inside(e.date)&&(!customer.customer||e.cust===customer.customer.id))){const name=str(e.item).trim();if(!name)continue;const row=items[name]||(items[name]={name,qty:0,value:0});row.qty+=num(e.qty);row.value+=num(e.amount)}
  return{rows:Object.values(items),customer:customer.customer}}
-function kuNormalizeQuestion(question){return str(question).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ').replace(/\bcustoomer(s?)\b/g,'customer$1')}
+function kuNormalizeQuestion(question){const typos={custmer:'customer',custmers:'customers',custumer:'customer',custumers:'customers',custoomer:'customer',custoomers:'customers',cutomer:'customer',cutomers:'customers',costumer:'customer',costumers:'customers'};
+ return str(question).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ').split(' ').map(word=>typos[word]||word).join(' ')}
 function kuCountEntity(question){const q=kuNormalizeQuestion(question),prefix=/^(?:how many|(?:total )?number of|count(?: of)?)\s+(.+)$/.exec(q),suffix=/\b((?:customers?|clients?|invoices?|bills?|payments?|receipts?|collections?|(?:catalog(?:ue)? )?(?:items?|products?|services?)|(?:ledger )?entries?|orders?))\s+count\b/.exec(q);
  const target=prefix?prefix[1]:suffix?suffix[1]:'',types=[
   ['customers',/^(?:customers?|clients?)\b/],
@@ -887,6 +890,7 @@ function kuCountEntity(question){const q=kuNormalizeQuestion(question),prefix=/^
  const match=types.find(([,pattern])=>pattern.test(target));return match?match[0]:''}
 function kuEntity(question){let q=question.toLowerCase();const mentioned=kuCustomerMatch(question);
  if(mentioned.customer){const escaped=mentioned.customer.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');q=q.replace(new RegExp('(^|[^\\w])'+escaped+'(?!\\w)','i'),' ')}
+ q=kuNormalizeQuestion(q);
  if(/\bestimates?\b/.test(q))return'estimates';
  if(/\b(?:invoices?|bills?)\b/.test(q))return'invoices';
  if(/\b(?:payments?|receipts?)\b/.test(q))return'payments';
@@ -923,7 +927,7 @@ function kuRecords(entity,period,question){const inRange=d=>!period||(validDate(
  else if(entity==='payments'&&/\b(?:received|receive|got|incoming|collected|pay|pays|paid)\b/.test(question.toLowerCase()))rows=rows.filter(r=>r.direction==='in');
  return{rows,customer:customer.customer}}
 function kuCountQuestion(question){const q=kuNormalizeQuestion(question);return/\b(?:how many|count|number of|total number of|count of)\b|\b(?:customer|client|invoice|bill|payment|receipt|collection|catalogue?|item|product|service|entry|ledger|order) count\b/.test(q)||/^(?:customers?|clients?)$/.test(q)}
-function kuMetric(question){const q=question.toLowerCase();
+function kuMetric(question){const q=kuNormalizeQuestion(question);
  if(/\b(?:average|avg|mean)\b/.test(q))return'average';
  if(/\b(?:maximum|max|highest|largest|most|top)\b/.test(q))return'max';
  if(/\b(?:minimum|min|lowest|smallest|least)\b/.test(q))return'min';
@@ -937,7 +941,7 @@ function kuValues(entity,rows,question){const q=question.toLowerCase();
  if(entity==='items')return rows.map(r=>({value:r.price,label:r.name}));
  if(entity==='sales')return rows.map(r=>({value:r.amount,label:`${r.kind} · ${r.date}`}));
  return null}
-function kuRanking(question,period,entity){const q=question.toLowerCase();if(!/\b(?:rank|ranking|top|most|highest|largest|best|lowest|least|smallest)\b/.test(q)||!entity)return null;
+function kuRanking(question,period,entity){const q=kuNormalizeQuestion(question);if(!/\b(?:rank|ranking|top|most|highest|largest|best|lowest|least|smallest)\b/.test(q)||!entity)return null;
  const limitMatch=/\btop\s+(\d{1,2})\b/i.exec(question),limit=Math.min(10,Math.max(1,limitMatch?+limitMatch[1]:5)),ascending=/\b(?:lowest|least|smallest)\b/.test(q);
  if(entity==='customers'){
   if(/\b(?:sales|revenue|turnover)\b/.test(q)){const data=kuRecords('sales',period,question),totals={};if(data.error)return data.error;
@@ -947,7 +951,7 @@ function kuRanking(question,period,entity){const q=question.toLowerCase();if(!/\
   if(period)return'Customer balances are current balances, not historical snapshots; I can rank them as of today but can’t calculate past balances.';
   const ranked=S.customers.map(c=>({name:c.name,value:owes(c.id)})).sort((a,b)=>(ascending?1:-1)*(a.value-b.value)||a.name.localeCompare(b.name));return ranked.length?`Customers ranked by current ledger balance (as of ${today()}):\n${ranked.slice(0,limit).map((r,n)=>`${n+1}. ${r.name} · ${money(r.value)}`).join('\n')}`:'There are no customer records to rank.'}
  if(entity==='items'){
-  const data=kuItemSales(period,question);if(data.error)return data.error;const byQuantity=/\b(?:quantity|qty|units|number)\b/.test(q),metric=byQuantity?'quantity':'recorded sales value',ranked=data.rows.sort((a,b)=>(ascending?1:-1)*(byQuantity?a.qty-b.qty:a.value-b.value)||a.name.localeCompare(b.name)),scope=period?`${period.label} (${kuRangeLabel(period)})`:'all dates';
+  const data=kuItemSales(period,question);if(data.error)return data.error;const byQuantity=/\b(?:quantity|qty|units|number|best selling|sold most|most sold)\b/.test(q),metric=byQuantity?'quantity':'recorded sales value',ranked=data.rows.sort((a,b)=>(ascending?1:-1)*(byQuantity?a.qty-b.qty:a.value-b.value)||a.name.localeCompare(b.name)),scope=period?`${period.label} (${kuRangeLabel(period)})`:'all dates';
   return ranked.length?`Items ranked by ${metric}, ${scope} (invoice lines and named ledger entries; estimates excluded):\n${ranked.slice(0,limit).map((r,n)=>`${n+1}. ${r.name} · ${byQuantity?r.qty+' units':money(r.value)} · quantity ${r.qty}`).join('\n')}`:'There are no named invoice lines or ledger entries to rank.'}
  const data=kuRecords(entity,period,question);if(data.error)return data.error;const values=kuValues(entity,data.rows,question);
  if(!values)return'Which saved numeric field should I use for this ranking?';
@@ -1036,7 +1040,7 @@ function kuBusinessLookup(question){const q=question.toLowerCase();
  return'Which business detail do you need: name, phone, address, or invoice terms?'}
 function answerKuKu(question,context){context=context||kuContext();if(!context.available)return context.reason||'KuKu can’t verify the account for this data, so it can’t answer.';
  const q=str(question).trim();if(!q)return'Ask a question about records available to this account.';if(q.length>300)return'Please keep the question to 300 characters or fewer.';
- const asOf=validDate(context.asOf)?context.asOf:today(),period=kuPeriod(q,asOf),lower=q.toLowerCase();let entity=kuCountEntity(q)||kuEntity(q),text='';
+ const asOf=validDate(context.asOf)?context.asOf:today(),period=kuPeriod(q,asOf),lower=kuNormalizeQuestion(q);let entity=kuCountEntity(q)||kuEntity(q),text='';
  if(/\b(?:profit|profit margin|margin percentage|expenses?|cost of goods)\b/.test(lower))text='Profit and expenses can’t be calculated: the available records do not include expense or cost-of-goods data.';
  else if(/\b(?:stock|inventory on hand|units in stock|available stock)\b/.test(lower))text='Stock on hand can’t be calculated: the app stores an item catalog and sales descriptions, but no inventory quantities or stock movements.';
  else{
@@ -1072,11 +1076,22 @@ function answerKuKu(question,context){context=context||kuContext();if(!context.a
   }
  }
  return text}
+const KU_SUGGESTIONS=[
+ {label:'Customer count',question:'How many customers?'},
+ {label:'Sales this month',question:'What were my sales this month?'},
+ {label:'Sales today',question:'What were my sales today?'},
+ {label:'Compare months',question:'Compare this month’s sales with last month.'},
+ {label:'Total unpaid',question:'How much is still unpaid?'},
+ {label:'Largest balance',question:'Who owes me the most?'},
+ {label:'Unpaid invoices',question:'Show unpaid invoices'},
+ {label:'Payments received this month',question:'How much did I receive in payments this month?'},
+ {label:'Best-selling items',question:'Which items sold most?'}
+];
 let kuMessages=[];
 function vKuKu(){const context=kuContext(),status=context.available?kuSourceNote(context)+' Access follows the signed-in session and existing Row Level Security; KuKu has no separate admin access or remote AI.':context.reason;
  return`<div class="pagehead"><div><h1>KuKu</h1><p class="sub">A read-only assistant for questions about the records available to this account.</p></div></div>
  <div class="kuku-chat"><div class="kuku-status" role="status">${esc(status)}</div><div id="kuku-messages" class="kuku-messages" role="log" aria-live="polite" aria-label="KuKu conversation">${kuMessages.length?kuMessages.map(m=>`<div class="kuku-message ${m.role==='user'?'user':'assistant'}"><b>${m.role==='user'?'You':'KuKu'}</b>${esc(m.text)}</div>`).join(''):'<div class="kuku-message assistant"><b>KuKu</b>Ask a supported question below. For dates, “last week” means the previous 7 complete Pakistan calendar days. Results include their period and calculation assumptions.</div>'}</div>
- <div class="kuku-suggestions" aria-label="Example questions"><button class="btn g s" data-act="kuku-example" data-q="What were my sales this month?">Sales this month</button><button class="btn g s" data-act="kuku-example" data-q="How much is still unpaid?">Still unpaid</button><button class="btn g s" data-act="kuku-example" data-q="Who owes me the most?">Largest balance</button><button class="btn g s" data-act="kuku-example" data-q="Compare this month’s sales with last month.">Compare months</button></div>
+ <div class="kuku-suggestions" aria-label="Suggested questions">${KU_SUGGESTIONS.map(s=>`<button class="btn g s" type="button" data-act="kuku-example" data-q="${esc(s.question)}">${esc(s.label)}</button>`).join('')}</div>
  <div class="kuku-composer"><textarea id="kuku-input" maxlength="300" rows="2" aria-label="Ask KuKu about your records" placeholder="Ask KuKu about your records…"></textarea><button class="btn" type="button" data-act="kuku-ask">Ask KuKu</button></div><p class="mu sm">KuKu uses deterministic local parsing and existing app calculations. It cannot change records or sync data. If a field is missing or a question is ambiguous, KuKu explains what it cannot determine instead of guessing.</p></div>`}
 function submitKuKu(question){const input=$('#kuku-input'),q=str(question==null?input&&input.value:question).trim();if(!q)return;if(q.length>300){kuMessages.push({role:'assistant',text:'Please keep the question to 300 characters or fewer.'})}
  else{kuMessages.push({role:'user',text:q},{role:'assistant',text:answerKuKu(q,kuContext())})}
