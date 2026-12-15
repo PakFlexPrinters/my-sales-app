@@ -589,6 +589,8 @@ function runFinanceTests(){const res=[],T=(n,f)=>{let ok=false,info='';try{const
  const kuInv=(id,date,total,paid=0,desc='Flex',qty=1)=>({id,no:id,date,cust:'c1',type:'invoice',paid,pays:[],lines:[{desc,qty,price:total/qty,w:0,h:0}]});
  T('KuKu sales use invoices and entries, exclude estimates and future dates',()=>withS({invoices:[kuInv('m1','2026-03-01',100),{...kuInv('e1','2026-03-02',500),type:'estimate'},kuInv('f1','2026-03-16',900)],entries:[{id:'e2',cust:'c1',date:'2026-03-15',amount:30,item:'Cutting'}]},()=>{const a=answerKuKu('What were my sales this month?',kuCtx);return a.includes(money(130))&&a.includes('Sales this month to date')&&!a.includes(money(500))}));
  T('KuKu customer counts accept equivalent natural-language forms',()=>withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>['How many customers are added?','How many customers do I have?','customer count'].every(q=>answerKuKu(q,kuCtx).includes(': 2.'))));
+ T('KuKu count intent normalizes wording, punctuation, and case',()=>withS({customers:[...C,{id:'c2',name:'Another customer'}]},()=>['how many customers?','How many customers are added?','customer count','count customers','number of customers','  HOW MANY customers?!  '].every(q=>answerKuKu(q,kuCtx)==='Customers: 2.')));
+ T('KuKu counts supported record types from their current app collections',()=>withS({customers:C,invoices:[kuInv('i1','2026-03-01',10),{...kuInv('e1','2026-03-02',20),type:'estimate'}],payments:[{id:'p1',cust:'c1',date:'2026-03-03',amt:5,dir:'in'}],items:[{id:'it1',name:'Banner'},{id:'it2',name:'Poster'}],entries:[{id:'en1',cust:'c1',date:'2026-03-04',amount:3,item:'Cutting'}]},()=>answerKuKu('number of invoices',kuCtx)==='Invoices: 1.'&&answerKuKu('payment count',kuCtx)==='Payments: 1.'&&answerKuKu('How many catalog items?',kuCtx)==='Items: 2.'&&answerKuKu('count ledger entries',kuCtx)==='Entries: 1.'));
  T('KuKu explains missing creation dates instead of inventing a monthly customer count',()=>withS({customers:C},()=>answerKuKu('How many customers were added this month?',kuCtx).includes('no creation date')));
  T('KuKu outstanding total reuses customer ledgers and includes walk-in invoices',()=>withS({customers:C,invoices:[kuInv('m1','2026-03-01',100,25),{...kuInv('w1','2026-03-02',50),cust:''}]},()=>answerKuKu('How much is still unpaid?',kuCtx).includes(money(125))));
  T('KuKu identifies the customer with the largest current ledger balance',()=>withS({customers:[...C,{id:'c2',name:'Second customer'}],invoices:[kuInv('m1','2026-03-01',80),{...kuInv('m2','2026-03-02',100),cust:'c2'}]},()=>answerKuKu('Who owes me the most?',kuCtx).includes('Second customer owes the most: '+money(100))));
@@ -865,6 +867,17 @@ function kuItemSales(period,question){const inside=d=>!period||(validDate(d)&&d>
  for(const i of INV().filter(i=>inside(i.date)&&(!customer.customer||i.cust===customer.customer.id)))for(const line of i.lines){const name=str(line.desc).trim();if(!name)continue;const row=items[name]||(items[name]={name,qty:0,value:0});row.qty+=num(line.qty);row.value+=lineAmt(line)}
  for(const e of S.entries.filter(e=>inside(e.date)&&(!customer.customer||e.cust===customer.customer.id))){const name=str(e.item).trim();if(!name)continue;const row=items[name]||(items[name]={name,qty:0,value:0});row.qty+=num(e.qty);row.value+=num(e.amount)}
  return{rows:Object.values(items),customer:customer.customer}}
+function kuNormalizeQuestion(question){return str(question).toLowerCase().replace(/[^a-z0-9]+/g,' ').trim().replace(/\s+/g,' ')}
+function kuCountEntity(question){const q=kuNormalizeQuestion(question),prefix=/^(?:how many|(?:total )?number of|count(?: of)?)\s+(.+)$/.exec(q),suffix=/\b((?:customers?|clients?|invoices?|bills?|payments?|receipts?|collections?|(?:catalog(?:ue)? )?(?:items?|products?|services?)|(?:ledger )?entries?|orders?))\s+count\b/.exec(q);
+ const target=prefix?prefix[1]:suffix?suffix[1]:'',types=[
+  ['customers',/^(?:customers?|clients?)\b/],
+  ['invoices',/^(?:invoices?|bills?)\b/],
+  ['payments',/^(?:payments?|receipts?|collections?)\b/],
+  ['items',/^(?:(?:catalog(?:ue)? )?(?:items?|products?|services?))\b/],
+  ['entries',/^(?:(?:ledger )?entries?|orders?|ledger)\b/]
+ ];
+ if(!target)return'';
+ const match=types.find(([,pattern])=>pattern.test(target));return match?match[0]:''}
 function kuEntity(question){let q=question.toLowerCase();const mentioned=kuCustomerMatch(question);
  if(mentioned.customer){const escaped=mentioned.customer.name.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');q=q.replace(new RegExp('(^|[^\\w])'+escaped+'(?!\\w)','i'),' ')}
  if(/\bestimates?\b/.test(q))return'estimates';
@@ -902,7 +915,7 @@ function kuRecords(entity,period,question){const inRange=d=>!period||(validDate(
  if(entity==='payments'&&/\b(?:gave|outgoing|paid out|sent to)\b/.test(question.toLowerCase()))rows=rows.filter(r=>r.direction==='out');
  else if(entity==='payments'&&/\b(?:received|receive|got|incoming|collected|pay|pays|paid)\b/.test(question.toLowerCase()))rows=rows.filter(r=>r.direction==='in');
  return{rows,customer:customer.customer}}
-function kuCountQuestion(question){return/\b(?:how many|count|number of|total number of|count of)\b|\b(?:customer|client|invoice|bill|payment|receipt|item|product|service|entry|order) count\b/i.test(question)}
+function kuCountQuestion(question){return/\b(?:how many|count|number of|total number of|count of)\b|\b(?:customer|client|invoice|bill|payment|receipt|collection|catalogue?|item|product|service|entry|ledger|order) count\b/.test(kuNormalizeQuestion(question))}
 function kuMetric(question){const q=question.toLowerCase();
  if(/\b(?:average|avg|mean)\b/.test(q))return'average';
  if(/\b(?:maximum|max|highest|largest|most|top)\b/.test(q))return'max';
@@ -933,7 +946,7 @@ function kuRanking(question,period,entity){const q=question.toLowerCase();if(!/\
  if(!values)return'Which saved numeric field should I use for this ranking?';
  const metric=/\b(?:balance|owe|owing|owed|outstanding|due)\b/.test(q)?'balance':/\b(?:received|paid|payment)\b/.test(q)?'received':'recorded amount',ranked=values.sort((a,b)=>(ascending?1:-1)*(a.value-b.value)||a.label.localeCompare(b.label));
  return ranked.length?`${entity[0].toUpperCase()+entity.slice(1)} ranked by ${metric}, ${period?`${period.label} (${kuRangeLabel(period)})`:'all dates'}:\n${ranked.slice(0,limit).map((r,n)=>`${n+1}. ${r.label} · ${money(r.value)}`).join('\n')}`:`There are no ${entity} records in that scope to rank.`}
-function kuAggregate(question,period,entity){const q=question.toLowerCase(),count=kuCountQuestion(question);
+function kuAggregate(question,period,entity){const q=kuNormalizeQuestion(question),count=kuCountQuestion(question);entity=entity||kuCountEntity(question);
  if(!entity)return count?'Name the record type to count, such as customers, invoices, payments, catalog items, or ledger entries.':null;
  const itemSales=entity==='items'&&/\b(?:sales|sold|revenue|turnover)\b/.test(q);
  if(count){
@@ -1016,7 +1029,7 @@ function kuBusinessLookup(question){const q=question.toLowerCase();
  return'Which business detail do you need: name, phone, address, or invoice terms?'}
 function answerKuKu(question,context){context=context||kuContext();if(!context.available)return context.reason||'KuKu can’t verify the account for this data, so it can’t answer.';
  const q=str(question).trim();if(!q)return'Ask a question about records available to this account.';if(q.length>300)return'Please keep the question to 300 characters or fewer.';
- const asOf=validDate(context.asOf)?context.asOf:today(),period=kuPeriod(q,asOf),lower=q.toLowerCase();let entity=kuEntity(q),text='';
+ const asOf=validDate(context.asOf)?context.asOf:today(),period=kuPeriod(q,asOf),lower=q.toLowerCase();let entity=kuCountEntity(q)||kuEntity(q),text='';
  if(/\b(?:profit|profit margin|margin percentage|expenses?|cost of goods)\b/.test(lower))text='Profit and expenses can’t be calculated: the available records do not include expense or cost-of-goods data.';
  else if(/\b(?:stock|inventory on hand|units in stock|available stock)\b/.test(lower))text='Stock on hand can’t be calculated: the app stores an item catalog and sales descriptions, but no inventory quantities or stock movements.';
  else{
